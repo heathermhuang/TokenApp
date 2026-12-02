@@ -14,6 +14,7 @@ import { fontBytes, imageBytes } from './assets';
 import { getModelEndpoints } from './endpoints';
 import { APP_CATEGORIES, CATEGORY_SLUGS, CATEGORY_LABELS } from './categories';
 import { getHtml, getProviderHtml, getAboutHtml } from './template';
+import { API_CATALOG, API_DOCS_URL, OPENAPI } from './discovery';
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -25,8 +26,14 @@ app.use('*', async (c, next) => {
   c.res.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
 });
 
-// Link header — advertise the sitemap to crawlers.
-const LINK_HEADER = '</sitemap.xml>; rel="sitemap"; type="application/xml"';
+// Link header (RFC 8288) — advertise the sitemap to crawlers and the API to agents.
+const API_CATALOG_LINK = '</.well-known/api-catalog>; rel="api-catalog"';
+const LINK_HEADER = [
+  '</sitemap.xml>; rel="sitemap"; type="application/xml"',
+  API_CATALOG_LINK,
+  '</openapi.json>; rel="service-desc"; type="application/openapi+json"',
+  `<${API_DOCS_URL}>; rel="service-doc"; type="text/html"`,
+].join(', ');
 
 app.use('*', async (c, next) => {
   await next();
@@ -40,6 +47,23 @@ app.use('*', async (c, next) => {
 // CORS for API endpoints — public data, open to all origins
 // Intent: this is a public pricing API. Restrict if that changes.
 app.use('/api/*', cors({ origin: '*' }));
+app.use('/openapi.json', cors({ origin: '*' }));
+app.use('/.well-known/api-catalog', cors({ origin: '*' }));
+
+// ── API discovery (RFC 9727 catalog + OpenAPI) — see discovery.ts ────────────
+
+app.get('/.well-known/api-catalog', (c) =>
+  c.body(JSON.stringify(API_CATALOG), 200, {
+    'Content-Type': 'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"',
+    // RFC 9727 §2: the catalog advertises itself, so a HEAD is enough to find it.
+    Link: API_CATALOG_LINK,
+    'Cache-Control': 'public, max-age=86400',
+  })
+);
+
+app.get('/openapi.json', (c) =>
+  c.json(OPENAPI, 200, { 'Cache-Control': 'public, max-age=86400' })
+);
 
 // ── API Routes ────────────────────────────────────────────────────────────────
 
@@ -252,7 +276,10 @@ app.get('/robots.txt', (c) => {
     '# https://token.app/',
     '',
     '# Allow all crawlers including AI training and browsing bots',
+    '# Content Signals (https://contentsignals.org/) state the same policy for',
+    '# search, AI answers (ai-input) and model training (ai-train).',
     'User-agent: *',
+    'Content-Signal: search=yes, ai-input=yes, ai-train=yes',
     'Allow: /',
     '',
     '# Major AI crawler explicit allowances',
