@@ -19,9 +19,9 @@ export const API_CATALOG = {
   ],
 };
 
-const json = (description: string) => ({
+const json = (description: string, schema: object = { type: 'object' }) => ({
   description,
-  content: { 'application/json': { schema: { type: 'object' } } },
+  content: { 'application/json': { schema } },
 });
 const notYet = { description: 'Not populated yet (no refresh has stored this data)' };
 
@@ -46,7 +46,7 @@ export const OPENAPI = {
     '/api/subscriptions': {
       get: {
         summary: 'Consumer and team subscription plans (ChatGPT, Claude, Gemini, Cursor, …)',
-        responses: { '200': json('Array of subscription plans') },
+        responses: { '200': json('Array of subscription plans', { type: 'array', items: { type: 'object' } }) },
       },
     },
     '/api/rankings': {
