@@ -114,3 +114,7 @@ Moved 2026-11-04 from Current Work: cached-input pricing (#47/#48/#51). `CLAUDE.
 - **Model pricing** is automated and hourly; 442/445 exact vs OpenRouter (2026-09-18), 3 at 4dp rounding. Long-context tier gap still open (spec `docs/proposals/2026-08-25-long-context-pricing-tiers.md`, #34).
 - **Open items**: 7 (accepted gap), 8 (do nothing; get Search Console data), 12 (`annualBilling` enum). The bare-lookup class is pre-existing in sibling `template.ts` maps: `getProviderStyle`, `PROVIDER_URLS`, `MODEL_PAGE_URLS`, `TASK_CAT_BASE`.
 - **CLAUDE.md is at the ~30KB cap.** Archive to `docs/gotchas-archive.md` before adding.
+
+## Archived 2026-12-02 (rollback targets trimmed from Current Work)
+
+Prod version IDs from before 2026-11-26: `efb61646` (pre-#82), `ef5ac9ce` (pre-#80), `43e0726f` (pre-#78), `1c69716e` (pre-#76), `2feb19d2` (pre-#74), `ca6a077b` (pre-#71/#72), `c370ff62` (pre-#69/#70), `7a9c0caa` (pre-#67).
