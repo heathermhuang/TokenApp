@@ -57,6 +57,15 @@ const SURFACED: { epochTask: string; id: string; label: string; blurb: string; p
 export const PRIMARY_BENCHMARK_ID = SURFACED.find((b) => b.primary)!.id;
 
 /**
+ * How many standard errors of the DIFFERENCE a benchmark gap must clear before
+ * any page calls it a win. One value for the homepage leader strip
+ * (`leadingBenchmark()` in template.ts) and the compare page (`benchWinner()` in
+ * pages.ts), so the two can never disagree about whether a gap is real. Why 2,
+ * not 1: see the comment above its use in template.ts.
+ */
+export const BENCH_LEAD_SIGMA = 2;
+
+/**
  * Epoch display name → OpenRouter model id.
  *
  * EXPLICIT ONLY, deliberately. Fuzzy name matching is what burned a whole phase

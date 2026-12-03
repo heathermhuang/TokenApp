@@ -4,6 +4,7 @@ import { PROVIDERS, PROVIDER_ALIASES } from './providers';
 import { FONT_PRELOAD, FONT_FACE_CSS } from './typeface';
 import { siteNav, SITE_NAV_CSS } from './site-nav';
 import { IMAGE_ASSET_VERSION } from './assets';
+import { BENCH_LEAD_SIGMA } from './benchmarks';
 
 export function getHtml(params: {
   initialModels?: string;
@@ -3041,7 +3042,7 @@ function benchLeader(benchId) {
 //
 // Costs nothing on current data (SimpleQA leads at 2.9σ) and the card simply
 // disappears if nothing qualifies, which is the designed behaviour, not a gap.
-var BENCH_LEAD_SIGMA = 2;
+var BENCH_LEAD_SIGMA = ${BENCH_LEAD_SIGMA};
 
 function leadingBenchmark() {
   if (!state.benchmarks) return null;
