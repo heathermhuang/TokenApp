@@ -18,6 +18,7 @@ import { getProvider, PROVIDER_PAGE_SET, canonicalProviderId } from './providers
 import { canonicalLogoSlug, LOGO_ASSET_VERSION } from './logos';
 import { FONT_PRELOAD, FONT_FACE_CSS } from './typeface';
 import { siteNav, SITE_NAV_CSS, type NavSection } from './site-nav';
+import { BENCH_LEAD_SIGMA } from './benchmarks';
 
 // ── Shared formatting ─────────────────────────────────────────────────────────
 
@@ -390,6 +391,25 @@ function benchOf(bench: BenchmarksPayload | null, modelId: string): ModelBenchma
 function scoreCell(mb: ModelBenchmarks | null, benchId: string): number | null {
   const s = mb?.scores.find((x) => x.benchmarkId === benchId);
   return s ? s.score : null;
+}
+
+function errCell(mb: ModelBenchmarks | null, benchId: string): number | null {
+  const s = mb?.scores.find((x) => x.benchmarkId === benchId);
+  return s ? s.stderr : null;
+}
+
+/**
+ * Which side, if either, wins a head-to-head benchmark. Same gate as the
+ * homepage leader strip (`benchLeader`/`leadingBenchmark` in template.ts): the
+ * gap must clear BENCH_LEAD_SIGMA standard errors of the DIFFERENCE, which
+ * combines both errors in quadrature. BOTH sides must publish a usable stderr,
+ * because quadrature treats a missing one as perfect certainty. Unknown
+ * uncertainty means unproven, which is a tie.
+ */
+function benchWinner(as: number, ae: number | null, bs: number, be: number | null): 'a' | 'b' | null {
+  if (ae === null || be === null || !(ae > 0) || !(be > 0)) return null;
+  if (Math.abs(as - bs) / Math.sqrt(ae * ae + be * be) < BENCH_LEAD_SIGMA) return null;
+  return as > bs ? 'a' : 'b';
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -951,15 +971,20 @@ export function getModelCompareHtml(params: {
   // GPQA against another's SWE-bench would be meaningless.
   const shared = (benchmarks?.benchmarks ?? [])
     .map((bm) => ({ bm, as: scoreCell(amb, bm.id), bs: scoreCell(bmb, bm.id) }))
-    .filter((r) => r.as !== null && r.bs !== null) as { bm: { id: string; label: string; blurb: string }; as: number; bs: number }[];
-  const aWins = shared.filter((r) => r.as > r.bs);
-  const bWins = shared.filter((r) => r.bs > r.as);
+    .filter((r) => r.as !== null && r.bs !== null)
+    .map((r) => ({ ...r, winner: benchWinner(r.as!, errCell(amb, r.bm.id), r.bs!, errCell(bmb, r.bm.id)) })) as
+      { bm: { id: string; label: string; blurb: string }; as: number; bs: number; winner: 'a' | 'b' | null }[];
+  // A win is a gap outside the error bars, not any `>`: 62.4% vs 62.3% is a tie.
+  const aWins = shared.filter((r) => r.winner === 'a');
+  const bWins = shared.filter((r) => r.winner === 'b');
+  const ties = shared.length - aWins.length - bWins.length;
 
   const verdict: string[] = [];
   if (shared.length) {
     if (aWins.length > bWins.length) verdict.push(`${an} leads on ${aWins.length} of ${shared.length} shared benchmarks.`);
     else if (bWins.length > aWins.length) verdict.push(`${bn} leads on ${bWins.length} of ${shared.length} shared benchmarks.`);
-    else verdict.push(`${an} and ${bn} split the ${shared.length} shared benchmarks evenly.`);
+    else if (aWins.length) verdict.push(`${an} and ${bn} each lead on ${aWins.length} of ${shared.length} shared benchmarks.`);
+    else verdict.push(`Neither ${an} nor ${bn} is clearly ahead on the ${shared.length} shared benchmark${shared.length === 1 ? '' : 's'}: no gap is clearly larger than the measurement error.`);
   }
   if (ab !== null && bb !== null && ab !== bb) {
     const cheap = ab < bb ? an : bn;
@@ -1000,6 +1025,7 @@ export function getModelCompareHtml(params: {
       q: `Which is better, ${an} or ${bn}?`,
       a: shared.length
         ? `Across the ${shared.length} benchmark${shared.length === 1 ? '' : 's'} both models have independently-run scores for, ${an} leads on ${aWins.length} and ${bn} leads on ${bWins.length}. ` +
+          (ties ? `On the other ${ties}, the gap is not clearly larger than the measurement error, so we call no winner.` : '') +
           `Benchmarks are one input — price and context window are on this page too.`
         : `We do not hold independently-run benchmark scores covering both ${an} and ${bn}, so we make no quality claim. Their pricing and specifications are compared on this page.`,
     },
@@ -1045,12 +1071,12 @@ export function getModelCompareHtml(params: {
         <tr><td class="stat-k">Licence</td><td>${a.isOpenSource ? 'Open weights' : 'Proprietary'}</td><td>${b.isOpenSource ? 'Open weights' : 'Proprietary'}</td></tr>
         ${shared.map((r) => `<tr>
           <td class="stat-k">${esc(r.bm.label)}</td>
-          <td class="num${r.as > r.bs ? ' win' : ''}">${(r.as * 100).toFixed(1)}%</td>
-          <td class="num${r.bs > r.as ? ' win' : ''}">${(r.bs * 100).toFixed(1)}%</td>
+          <td class="num${r.winner === 'a' ? ' win' : ''}">${(r.as * 100).toFixed(1)}%</td>
+          <td class="num${r.winner === 'b' ? ' win' : ''}">${(r.bs * 100).toFixed(1)}%</td>
         </tr>`).join('\n        ')}
       </tbody>
     </table></div>
-    ${shared.length && benchmarks ? `<div class="cite">Benchmark scores independently run and published by <a href="${esc(benchmarks.attribution.url)}" target="_blank" rel="noopener">${esc(benchmarks.attribution.text)}</a>, used under <a href="${esc(benchmarks.attribution.licenseUrl)}" target="_blank" rel="noopener">${esc(benchmarks.attribution.license)}</a>. Only benchmarks with a score for BOTH models are compared.</div>` : ''}
+    ${shared.length && benchmarks ? `<div class="cite">Benchmark scores independently run and published by <a href="${esc(benchmarks.attribution.url)}" target="_blank" rel="noopener">${esc(benchmarks.attribution.text)}</a>, used under <a href="${esc(benchmarks.attribution.licenseUrl)}" target="_blank" rel="noopener">${esc(benchmarks.attribution.license)}</a>. Only benchmarks with a score for BOTH models are compared, and a score is highlighted only where the gap is more than ${BENCH_LEAD_SIGMA}× the combined standard error.</div>` : ''}
   </div>
 
   <div class="grid2">
