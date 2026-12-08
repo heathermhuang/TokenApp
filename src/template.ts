@@ -1285,6 +1285,8 @@ ${SITE_NAV_CSS}
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    .lb-model-link { color: inherit; text-decoration: none; }
+    .lb-model-link:hover { text-decoration: underline; }
 
     .lb-category {
       font-size: 10px;
@@ -2417,6 +2419,41 @@ function providerLabel(id, fallbackName) {
   if (fallbackName) return fallbackName;
   if (!slug) return '';
   return slug.replace(/-/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); });
+}
+
+// The rankings surfaces key models two ways: the leaderboard and the share chart by
+// model id, the task-spend list by OpenRouter's dated permaslug. Resolve a key to a
+// catalogue model through what OpenRouter itself publishes, the id or the model's
+// canonicalSlug, and never by name similarity: a near-miss would credit one model's
+// usage to another (the MODEL_MAP rule). Variant ids (:batch, :free, :tee) share their
+// base model's canonicalSlug, so they are left out of that index and the base wins; a
+// slug two base models share resolves to nothing. null means "keep the raw label".
+var rankIndex = null, rankIndexFor = null;
+function rankedModel(key) {
+  if (!key) return null;
+  if (rankIndexFor !== state.models) {
+    var byId = Object.create(null), byCanon = Object.create(null);
+    (state.models || []).forEach(function (m) {
+      byId[m.id] = m;
+      if (!m.canonicalSlug || m.id.indexOf(':') !== -1) return;
+      (byCanon[m.canonicalSlug] = byCanon[m.canonicalSlug] || []).push(m);
+    });
+    rankIndex = { byId: byId, byCanon: byCanon };
+    rankIndexFor = state.models;
+  }
+  var k = String(key);
+  if (rankIndex.byId[k]) return rankIndex.byId[k];
+  var c = rankIndex.byCanon[k];
+  return c && c.length === 1 ? c[0] : null;
+}
+
+// A ranking row's name: the catalogue display name linked to its model page when the
+// key resolves, otherwise the raw label as before, unlinked.
+function rankedName(key, rawLabel) {
+  var m = rankedModel(key);
+  if (!m) return escape(rawLabel);
+  return '<a href="/model/' + encodeURIComponent(m.slug || m.id) + '" class="lb-model-link">' +
+    escape(m.name.replace(/^[^:]+: /, '')) + '</a>';
 }
 
 // Provider slugs whose vendored mark is a flat-black glyph and therefore needs
@@ -3615,7 +3652,7 @@ function shortDate(iso) {
 function shareChartAria(series) {
   var top = (series.entities || []).filter(function (e) { return e.key !== 'others'; }).slice(0, 4);
   return 'Weekly token volume by model, stacked bars. Hover for the per-model volume that week. Latest: ' + top.map(function (e) {
-    return e.label + ' ' + Math.round(e.latestPct) + '%';
+    return legendName(e) + ' ' + Math.round(e.latestPct) + '%';
   }).join(', ') + '.';
 }
 
@@ -3737,7 +3774,7 @@ function attachBarHover(series) {
     var date = ents[0].points[i].date;
     var rows = ents.map(function (e) {
       var p = e.points[i];
-      return { label: e.label, tokens: (p && p.tokens) || 0, key: e.key };
+      return { label: legendName(e), tokens: (p && p.tokens) || 0, key: e.key };
     }).filter(function (rr) { return rr.tokens > 0; })
       .sort(function (a, b) { return b.tokens - a.tokens; })
       .slice(0, 12);
@@ -3759,6 +3796,12 @@ function attachBarHover(series) {
 // (Δ from the first to the last point in the slice). The model display set is the
 // union of every week's top-N (can be 40+), so the legend shows only the current
 // top entities by latest share — Others always last; stacking order is unchanged.
+// Display name for a share-chart entity; 'others' and unresolved keys keep their label.
+function legendName(e) {
+  var m = e.key === 'others' ? null : rankedModel(e.key);
+  return m ? m.name.replace(/^[^:]+: /, '') : e.label;
+}
+
 function marketShareLegend(series) {
   var all = series.entities || [];
   var others = null, named = [];
@@ -3779,7 +3822,7 @@ function marketShareLegend(series) {
     var dh = d === 0 ? '' : ' <span class="lb-delta ' + (d > 0 ? 'up' : 'down') + '">' +
       (d > 0 ? '▲' : '▼') + Math.abs(d) + 'pp</span>';
     return '<span class="ms-legend-item"><i class="ms-swatch" style="background:' + entityColor(e) + '"></i>' +
-      escape(e.label) + ' <b>' + (Math.round(last * 10) / 10) + '%</b>' + dh + '</span>';
+      escape(legendName(e)) + ' <b>' + (Math.round(last * 10) / 10) + '%</b>' + dh + '</span>';
   }).join('');
 }
 
@@ -3823,7 +3866,7 @@ function renderRankings() {
       return '<li class="lb-item">' +
         '<span class="lb-rank">' + (i + 1) + '</span>' +
         '<div class="lb-info">' +
-          '<div class="lb-name">' + escape(modelName) + '</div>' +
+          '<div class="lb-name">' + rankedName(slug, modelName) + '</div>' +
           '<div class="lb-category">' + logoImg + ' by ' + escape(providerLabel(provider)) + '</div>' +
         '</div>' +
         '<div class="lb-stats">' +
@@ -4886,7 +4929,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return '<li class="lb-item">' +
         '<span class="lb-rank">' + (i + 1) + '</span>' +
         '<div class="lb-info">' +
-          '<div class="lb-name">' + escape(m.label) + '</div>' +
+          '<div class="lb-name">' + rankedName(m.slug, m.label) + '</div>' +
           '<div class="lb-category">' + providerLogoImg(m.provider) + ' by ' + escape(providerLabel(m.provider)) + '</div>' +
         '</div>' +
         '<div class="lb-stats"><span class="lb-share">' + (m.share * 100).toFixed(1) + '%</span>' + dd + '</div>' +

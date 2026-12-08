@@ -605,7 +605,7 @@ export function getModelHtml(params: {
       <div class="panel-sub">Consumer plans whose published model list names this model</div>
     </div>
     <div class="panel-body"><div class="linkgrid">
-      ${inSubs.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)} <span class="muted">· from ${esc(fmtUsd(cheapestPaid(s)))}/mo</span></a>`).join('\n      ')}
+      ${inSubs.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)} <span class="muted">· ${subPriceNote(s)}</span></a>`).join('\n      ')}
     </div></div>
   </div>` : ''}
 
@@ -817,6 +817,13 @@ function cheapestPaid(s: Subscription): number | null {
     .map((t) => t.monthlyPrice)
     .filter((p): p is number => p !== null && p !== undefined && p > 0);
   return prices.length ? Math.min(...prices) : null;
+}
+
+// The model page's subscription link note. A plan with no published monthly price
+// (Claude Code is bundled into Claude's plans) said "from —/mo"; say what is true.
+function subPriceNote(s: Subscription): string {
+  const p = cheapestPaid(s);
+  return p === null ? 'no standalone price' : `from ${esc(fmtUsd(p))}/mo`;
 }
 
 /**
