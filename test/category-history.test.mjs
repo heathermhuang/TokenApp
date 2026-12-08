@@ -245,3 +245,60 @@ test('only the in-window days of a longer category history count', async () => {
   assert.equal(r.appsHistoryDays, 7, 'the 10 stale days must not be counted');
   assert.equal(r.topApps.week.length, 1);
 });
+
+// ─── "View as of" anchoring (2026-12-08) ────────────────────────────────────
+// The 7D/30D app aggregate used a trailing window from Date.now() even when the
+// user picked a past date, while the response's timestamp came from that date:
+// the board showed TODAY's totals labelled as history (found by QA + Astra).
+// It also windowed on a rolling 7×24h cutoff, which reaches into an eighth
+// calendar day and sums its last snapshot too. These fixtures use fixed dates
+// so they cannot pass by the accident of when the suite runs.
+
+/** One row per (day, hour), global board unless `category` is given. */
+function rowsOn(identifier, days, hours, { category = null, tokens = 1000 } = {}) {
+  const rows = [];
+  for (const day of days) for (const h of hours) {
+    const iso = `${day}T${String(h).padStart(2, '0')}:00:00.000Z`;
+    rows.push({
+      kind: 'app', period: 'day', category, identifier,
+      snapshot_at: iso, snapshot_day: day,
+      name: null, description: identifier + ' desc', origin_url: 'https://e.example',
+      favicon_url: null, total_tokens: tokens + h, // later in the day = larger, like a running daily total
+    });
+  }
+  return rows;
+}
+
+const novDays = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => `2026-11-${String(from + i).padStart(2, '0')}`);
+const AS_OF = '2026-11-20T12:00:00.000Z';
+
+test('a past "as of" date aggregates that week, not the trailing week from now', async () => {
+  const rows = [
+    ...rowsOn('Then', novDays(10, 20), [6]),
+    ...appRows('Now', 7, { category: null }), // the present week: must not leak into Nov 20's board
+  ];
+  const r = await getRankings(env(rows), 'week', AS_OF, null);
+  assert.equal(r.appsHistoryDays, 7, 'history is counted up to the as-of date');
+  assert.deepEqual(r.topApps.week.map((a) => a.title), ['Then']);
+});
+
+test('the window is exactly N calendar days and stops at the as-of instant', async () => {
+  // Snapshots at 06:00 and 18:00. A rolling cutoff (Nov 13 12:00) would pick up
+  // Nov 13's 18:00 row as an eighth day; Nov 20's 18:00 row is after the as-of
+  // instant and does not exist yet from that point of view.
+  const rows = rowsOn('A', novDays(10, 20), [6, 18]);
+  const r = await getRankings(env(rows), 'week', AS_OF, null);
+  assert.equal(r.appsHistoryDays, 7, 'Nov 14–20, not 8 days');
+  // Last snapshot per day: 18:00 (1018) for Nov 14–19, 06:00 (1006) on Nov 20.
+  assert.equal(r.topApps.week[0].totalTokens, 6 * 1018 + 1006);
+});
+
+test('the 30-day board anchors to the as-of date too', async () => {
+  const rows = [
+    ...rowsOn('Then', [...Array(30)].map((_, i) => new Date(Date.parse('2026-10-22T00:00:00Z') + i * DAY).toISOString().slice(0, 10)), [6]),
+    ...appRows('Now', 15, { category: null }), // ends today, starts after Nov 20
+  ];
+  const r = await getRankings(env(rows), 'month', AS_OF, null);
+  assert.equal(r.appsHistoryDays, 30);
+  assert.deepEqual(r.topApps.month.map((a) => a.title), ['Then']);
+});

@@ -446,11 +446,12 @@ export function getModelHtml(params: {
       ? `${disp} has no fixed per-token price: what you pay depends on the model it routes each request to.`
       : null;
 
-  // ── Cheaper-and-at-least-as-good alternatives.
-  // This is the recommendation only a price+quality site can make, and it is
-  // computed, not editorialised: strictly cheaper on the same blended basis AND
-  // scoring at least as high on the same benchmark. Empty when we have no score
-  // for this model — we do not guess.
+  // ── Cheaper models with the same or higher reported score.
+  // Computed, not editorialised: strictly cheaper on the same blended basis AND
+  // a reported score >= this model's on the same benchmark. Empty when we have
+  // no score for this model — we do not guess. The copy must never call these
+  // "as good": a point estimate inside the error bars shows neither that nor a
+  // tie (test/cheaper-alternatives.test.mjs).
   const primary = benchmarks?.benchmarks[0]?.id ?? 'gpqa_diamond';
   const primaryLabel = benchmarks?.benchmarks[0]?.label ?? 'GPQA Diamond';
   const myScore = scoreCell(mb, primary);
@@ -462,8 +463,8 @@ export function getModelHtml(params: {
       const os = scoreCell(benchOf(benchmarks, o.id), primary);
       return os !== null && os >= myScore;
     })
-    .sort((a, b) => (blended(a) ?? 0) - (blended(b) ?? 0))
-    .slice(0, 5);
+    .sort((a, b) => (blended(a) ?? 0) - (blended(b) ?? 0));
+  const alternativesShown = alternatives.slice(0, 5);
 
   // Subscriptions whose `underlyingModels` names this model.
   const inSubs = subscriptions.filter((s) => (s.underlyingModels ?? []).includes(m.id));
@@ -502,9 +503,10 @@ export function getModelHtml(params: {
          `independently run and published by Epoch AI. ${mb!.scores.length} benchmark result${mb!.scores.length === 1 ? '' : 's'} are listed on this page, each with its run date and source.`,
     }] : []),
     ...(alternatives.length ? [{
-      q: `Is there a cheaper model as good as ${disp}?`,
-      a: `Yes — ${alternatives.length} model${alternatives.length === 1 ? '' : 's'} in our catalogue cost less per token than ${disp} and score at least as high on the same benchmark. ` +
-         `The cheapest is ${shortName(alternatives[0].name)} at ${fmtP(blended(alternatives[0]))} per million tokens blended.`,
+      q: `Is there a cheaper model that scores as high as ${disp} on ${primaryLabel}?`,
+      a: `${alternatives.length} model${alternatives.length === 1 ? '' : 's'} in our catalogue cost${alternatives.length === 1 ? 's' : ''} less per token than ${disp} and report${alternatives.length === 1 ? 's' : ''} the same or higher ${primaryLabel} score (${disp}: ${(myScore! * 100).toFixed(1)}%). ` +
+         `The cheapest is ${shortName(alternatives[0].name)} at ${fmtP(blended(alternatives[0]))} per million tokens blended, scoring ${(scoreCell(benchOf(benchmarks, alternatives[0].id), primary)! * 100).toFixed(1)}%. ` +
+         `A same-or-higher score on one benchmark is not evidence that it performs as well: scores carry measurement error, and one benchmark covers one kind of task.`,
     }] : []),
   ];
 
@@ -573,13 +575,13 @@ export function getModelHtml(params: {
 
   ${alternatives.length ? `<div class="panel">
     <div class="panel-head">
-      <div class="panel-title">Cheaper models that score at least as well on ${esc(primaryLabel)}</div>
-      <div class="panel-sub">Strictly lower blended price AND an equal-or-higher ${esc(primaryLabel)} score. One benchmark is one dimension — a model that wins here may still be weaker at your specific task.</div>
+      <div class="panel-title">Cheaper models with the same or higher ${esc(primaryLabel)} score</div>
+      <div class="panel-sub">Strictly lower blended price AND a reported ${esc(primaryLabel)} score at or above ${esc(disp)}'s. That is not evidence they perform as well: scores carry measurement error, and one benchmark is one dimension.</div>
     </div>
     <div class="tbl-wrap"><table>
       <thead><tr><th>Model</th><th>Provider</th><th>Blended $/1M</th><th>${esc(primaryLabel)}</th><th></th></tr></thead>
       <tbody>
-        ${alternatives.map((o) => {
+        ${alternativesShown.map((o) => {
           const os = scoreCell(benchOf(benchmarks, o.id), primary)!;
           const ob = blended(o)!;
           const save = bl !== null && bl > 0 ? Math.round((1 - ob / bl) * 100) : null;

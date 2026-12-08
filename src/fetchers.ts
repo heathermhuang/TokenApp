@@ -509,53 +509,65 @@ async function readLatestApps(env: Env, asOf?: string, category: string | null =
   }));
 }
 
-// Aggregate over the last `days` daily snapshots. For each identifier, take
-// the LAST snapshot of each calendar day (end-of-day total) and SUM across
-// days. This gives a meaningful total token volume over the window.
-async function aggregateRange(env: Env, kind: 'model' | 'app', days: number, category: string | null = null): Promise<
+// The `days` calendar days (UTC) ending on the as-of date, or today, plus the
+// instant the window stops at. Exactly N days: a rolling N×24h cutoff reaches
+// into an (N+1)th day and sums that day's last snapshot too. Anchoring on
+// `asOf` matters because "View as of" labels the board with that date; a
+// window trailing from now showed the present week under a past timestamp.
+function appWindow(days: number, asOf?: string): { startDay: string; endDay: string; endAt: string } {
+  const end = asOf ? new Date(asOf) : new Date();
+  const endDay = end.toISOString().slice(0, 10);
+  const startDay = new Date(Date.parse(endDay + 'T00:00:00Z') - (days - 1) * 86400_000).toISOString().slice(0, 10);
+  return { startDay, endDay, endAt: end.toISOString() };
+}
+
+// Aggregate over the `days` daily snapshots ending at `asOf` (default now). For
+// each identifier, take the LAST snapshot of each calendar day (end-of-day
+// total) and SUM across days. This gives a meaningful total token volume.
+async function aggregateRange(env: Env, kind: 'model' | 'app', days: number, category: string | null = null, asOf?: string): Promise<
   Array<{ identifier: string; name: string | null; description: string | null; origin_url: string | null; favicon_url: string | null; total: number }>
 > {
-  const cutoff = new Date(Date.now() - days * 86400_000).toISOString();
+  const { startDay, endDay, endAt } = appWindow(days, asOf);
   const catClause = kind === 'app' ? (category == null ? ' AND category IS NULL' : ' AND category = ?') : '';
   const sql = `
     WITH daily_last AS (
       SELECT identifier, name, description, origin_url, favicon_url, total_tokens, snapshot_day,
         ROW_NUMBER() OVER (PARTITION BY identifier, snapshot_day ORDER BY snapshot_at DESC) AS rn
       FROM rankings_snapshots
-      WHERE kind = ? AND period = 'day' AND snapshot_at >= ?${catClause}
+      WHERE kind = ? AND period = 'day' AND snapshot_day >= ? AND snapshot_day <= ? AND snapshot_at <= ?${catClause}
     )
     SELECT identifier, MAX(name) AS name, MAX(description) AS description,
       MAX(origin_url) AS origin_url, MAX(favicon_url) AS favicon_url, SUM(total_tokens) AS total
     FROM daily_last WHERE rn = 1 GROUP BY identifier ORDER BY total DESC LIMIT 20
   `;
-  const binds: unknown[] = [kind, cutoff];
+  const binds: unknown[] = [kind, startDay, endDay, endAt];
   if (kind === 'app' && category != null) binds.push(category);
   const result = await env.RANKINGS_DB.prepare(sql).bind(...binds)
     .all<{ identifier: string; name: string | null; description: string | null; origin_url: string | null; favicon_url: string | null; total: number }>();
   return result.results ?? [];
 }
 
-// Count distinct calendar days of app snapshots in the trailing `days` window.
-// Gates week/month aggregations: with < N days of history, SUMming daily
-// snapshots would label a 1- or 2-day total as a "7D"/"30D" total — fake.
-async function countAppDaysInRange(env: Env, days: number, category: string | null = null): Promise<number> {
-  const cutoff = new Date(Date.now() - days * 86400_000).toISOString();
+// Count distinct calendar days of app snapshots in the same window
+// aggregateRange sums. Gates week/month aggregations: with < N days of history,
+// SUMming daily snapshots would label a 1- or 2-day total as a "7D"/"30D" total — fake.
+async function countAppDaysInRange(env: Env, days: number, category: string | null = null, asOf?: string): Promise<number> {
+  const { startDay, endDay, endAt } = appWindow(days, asOf);
   // The category clause goes AFTER the window, matching the bind order below —
   // the same shape aggregateRange uses. With `category = ?` placed first, D1 read
   // the binds positionally and compared the category column against the cutoff
   // timestamp, so every category board counted 0 days and stayed gated forever.
   const catClause = category == null ? ' AND category IS NULL' : ' AND category = ?';
-  const binds: unknown[] = [cutoff];
+  const binds: unknown[] = [startDay, endDay, endAt];
   if (category != null) binds.push(category);
   const row = await env.RANKINGS_DB
-    .prepare(`SELECT COUNT(DISTINCT snapshot_day) AS n FROM rankings_snapshots WHERE kind = 'app' AND period = 'day' AND snapshot_at >= ?${catClause}`)
+    .prepare(`SELECT COUNT(DISTINCT snapshot_day) AS n FROM rankings_snapshots WHERE kind = 'app' AND period = 'day' AND snapshot_day >= ? AND snapshot_day <= ? AND snapshot_at <= ?${catClause}`)
     .bind(...binds)
     .first<{ n: number }>();
   return Number(row?.n) || 0;
 }
 
-async function aggregateApps(env: Env, days: number, category: string | null = null): Promise<AppRanking[]> {
-  const rows = await aggregateRange(env, 'app', days, category);
+async function aggregateApps(env: Env, days: number, category: string | null = null, asOf?: string): Promise<AppRanking[]> {
+  const rows = await aggregateRange(env, 'app', days, category, asOf);
   return rows.map((r, i) => ({
     rank: i + 1,
     title: r.identifier,
@@ -1055,11 +1067,11 @@ async function getRankingsFromD1(
     } else {
       // Gate the aggregation behind real days-of-history. Without this check,
       // 1 day of snapshots SUMs to ~the same total as 24H but gets labelled
-      // "7D"/"30D" — misleading. (Aggregations stay trailing-from-now in v1;
-      // asOf re-anchors only the day + models boards.)
-      appsHistoryDays = await countAppDaysInRange(env, requiredDays, cat);
+      // "7D"/"30D" — misleading. Both anchor on asOf, like the day + models
+      // boards, so a past date never shows the present week's totals.
+      appsHistoryDays = await countAppDaysInRange(env, requiredDays, cat, asOf);
       apps = appsHistoryDays >= requiredDays
-        ? await aggregateApps(env, requiredDays, cat)
+        ? await aggregateApps(env, requiredDays, cat, asOf)
         : [];
     }
 
