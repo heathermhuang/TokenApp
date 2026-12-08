@@ -104,11 +104,11 @@ export const SUBSCRIPTIONS: Subscription[] = [
     name: 'Claude.ai',
     provider: 'Anthropic',
     providerId: 'anthropic',
-    description: 'Anthropic\'s AI assistant with the Opus 5, Sonnet 5, and Fable 5.1 model lineup, Claude Code, and Cowork agent delegation.',
+    description: 'Anthropic\'s AI assistant with the Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2 model lineup, Claude Code, and Cowork agent delegation.',
     category: 'chat',
     url: 'https://claude.com/pricing',
     lastVerified: '2026-09-18',
-    underlyingModels: ['anthropic/claude-opus-5', 'anthropic/claude-sonnet-5', 'anthropic/claude-fable-5.1'],
+    underlyingModels: ['anthropic/claude-opus-5.5', 'anthropic/claude-sonnet-5.5', 'anthropic/claude-haiku-5.5', 'anthropic/claude-fable-5.2'],
     tiers: [
       {
         name: 'Free',
@@ -1016,7 +1016,7 @@ export const SUBSCRIPTIONS: Subscription[] = [
     category: 'coding',
     url: 'https://claude.com/product/claude-code',
     lastVerified: '2026-11-26',
-    underlyingModels: ['anthropic/claude-opus-5.5', 'anthropic/claude-opus-5', 'anthropic/claude-sonnet-5', 'anthropic/claude-fable-5.1'],
+    underlyingModels: ['anthropic/claude-opus-5.5', 'anthropic/claude-sonnet-5.5', 'anthropic/claude-fable-5.2'],
     tiers: [
       {
         name: 'Included w/ Plans',

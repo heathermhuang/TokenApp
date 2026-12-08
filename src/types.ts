@@ -42,6 +42,10 @@ export interface NormalizedModel {
   createdAt: number | null;    // unix timestamp
   description?: string;
   huggingFaceId?: string | null;  // e.g. "deepseek-ai/DeepSeek-V3" — when present, canonical model card link
+  // OpenRouter's dated permaslug, e.g. "anthropic/claude-opus-5.5-20260921". The task-spend
+  // rankings key models by it. Variants (`:batch`, `:free`) share their base model's value.
+  // Optional because KV written before 2026-12-08 lacks it.
+  canonicalSlug?: string | null;
 }
 
 // A long-context tier: prompts of at least minPromptTokens are billed at these rates.

@@ -216,6 +216,7 @@ export function normalizeModel(raw: OpenRouterModel): NormalizedModel {
     createdAt: raw.created ?? null,
     description: raw.description,
     huggingFaceId: raw.hugging_face_id || null,
+    canonicalSlug: raw.canonical_slug || null,
   };
 }
 
