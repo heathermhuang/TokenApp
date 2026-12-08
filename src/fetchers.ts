@@ -514,9 +514,11 @@ async function readLatestApps(env: Env, asOf?: string, category: string | null =
 // into an (N+1)th day and sums that day's last snapshot too. Anchoring on
 // `asOf` matters because "View as of" labels the board with that date; a
 // window trailing from now showed the present week under a past timestamp.
+// The last day is the one holding the instant just BEFORE `end`, so an as-of
+// of exactly midnight ends on the previous day rather than an empty one.
 function appWindow(days: number, asOf?: string): { startDay: string; endDay: string; endAt: string } {
   const end = asOf ? new Date(asOf) : new Date();
-  const endDay = end.toISOString().slice(0, 10);
+  const endDay = new Date(end.getTime() - 1).toISOString().slice(0, 10);
   const startDay = new Date(Date.parse(endDay + 'T00:00:00Z') - (days - 1) * 86400_000).toISOString().slice(0, 10);
   return { startDay, endDay, endAt: end.toISOString() };
 }
