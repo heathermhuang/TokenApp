@@ -1973,7 +1973,7 @@ ${SITE_NAV_CSS}
     <div class="market-share-head">
       <div>
         <div class="leaderboard-title">Token Usage Over Time</div>
-        <div class="leaderboard-subtitle">Weekly token volume on OpenRouter · source: OpenRouter</div>
+        <div class="leaderboard-subtitle">Weekly token volume on OpenRouter, complete weeks only · source: OpenRouter</div>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <div class="period-toggle" id="ms-window-toggle">
@@ -2735,6 +2735,10 @@ function filterModels() {
   const key = state.sortKey;
   list = [...list].sort((a, b) => {
     let av = a[key], bv = b[key];
+    // A negative price is the router sentinel ("Varies"), not the cheapest row:
+    // sink it with the missing values in both directions.
+    if (typeof av === 'number' && av < 0) av = null;
+    if (typeof bv === 'number' && bv < 0) bv = null;
     if (av === null || av === undefined) av = state.sortDir === 1 ? Infinity : -Infinity;
     if (bv === null || bv === undefined) bv = state.sortDir === 1 ? Infinity : -Infinity;
     if (typeof av === 'string') return av.localeCompare(bv) * state.sortDir;
@@ -3647,6 +3651,25 @@ function modelHue(key) {
 function shortDate(iso) {
   var d = new Date(iso + 'T00:00:00Z');
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+// OpenRouter buckets usage by week start (UTC) and includes the week in progress:
+// fetched a day in, that bar holds one day and reads as a ~90% crash. A week is
+// complete once its seven days end at or before the fetch, so only the last
+// bucket can be partial. Anchored on fetchedAt, never the viewer's clock.
+function dropPartialWeek(series) {
+  var ents = (series && series.entities) || [];
+  var pts = ents.length ? ents[0].points || [] : [];
+  var at = Date.parse(series && series.fetchedAt);
+  var last = pts.length ? Date.parse(pts[pts.length - 1].date + 'T00:00:00Z') : NaN;
+  if (isNaN(at) || isNaN(last) || last + 7 * 864e5 <= at) return series;
+  return {
+    weeks: series.weeks, fetchedAt: series.fetchedAt,
+    entities: ents.map(function (e) {
+      var p = (e.points || []).slice(0, -1);
+      return { key: e.key, label: e.label, latestPct: p.length ? p[p.length - 1].pct : 0, points: p };
+    }),
+  };
 }
 
 function shareChartAria(series) {
@@ -4678,7 +4701,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!full || !full.entities || !full.entities.length) {
       body.innerHTML = '<div class="ms-empty">Market share data unavailable.</div>'; return;
     }
-    var sliced = windowSlice(full, state.msWindow);
+    var sliced = windowSlice(dropPartialWeek(full), state.msWindow);
     body.innerHTML = shareChartSvg(sliced, state.msScale) +
       '<div class="ms-legend">' + marketShareLegend(sliced) + '</div>' +
       '<div class="ms-tip" id="ms-tip"></div>';

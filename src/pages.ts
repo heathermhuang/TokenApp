@@ -1011,8 +1011,9 @@ export function getModelCompareHtml(params: {
 
   // "Winner" highlighting must require BOTH values to exist. Coalescing a missing
   // price to 0 would silently award the win to the model we have no data for.
+  // A negative price is the router sentinel ("Varies"), not a price: no win either way.
   const lowerWins = (x: number | null | undefined, y: number | null | undefined) =>
-    (typeof x === 'number' && typeof y === 'number' && x < y) ? ' win' : '';
+    (typeof x === 'number' && typeof y === 'number' && x >= 0 && y >= 0 && x < y) ? ' win' : '';
   const higherWins = (x: number | null | undefined, y: number | null | undefined) =>
     (typeof x === 'number' && typeof y === 'number' && x > y) ? ' win' : '';
 
