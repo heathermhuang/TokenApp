@@ -302,3 +302,15 @@ test('the 30-day board anchors to the as-of date too', async () => {
   assert.equal(r.appsHistoryDays, 30);
   assert.deepEqual(r.topApps.month.map((a) => a.title), ['Then']);
 });
+
+test('an as-of instant at exactly midnight covers the N days before it', async () => {
+  // "As it stood at 00:00 Nov 21" (a date-only or midnight API asOf) has no
+  // snapshots from Nov 21 yet. Ending the window ON Nov 21 counted that empty
+  // day, so the board saw 6 of 7 days and stayed locked (found on prod after
+  // #93). The window is the 7 days ending Nov 20, the last day with any time
+  // before the instant. The picker's own T23:59:59Z is covered above.
+  const rows = rowsOn('A', novDays(10, 21), [6]);
+  const r = await getRankings(env(rows), 'week', '2026-11-21T00:00:00.000Z', null);
+  assert.equal(r.appsHistoryDays, 7, 'Nov 14–20');
+  assert.equal(r.topApps.week[0].totalTokens, 7 * 1006, 'Nov 21 06:00 is after the instant');
+});
