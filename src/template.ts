@@ -2684,8 +2684,12 @@ function renderBenchChips() {
   if (!row || !host) return;
   var avail = availableBenchmarks();
   // A benchmark from the URL that has no coverage would empty the table: drop it.
-  if (state.benchFilter && !avail.some(function (x) { return x.b.id === state.benchFilter; })) state.benchFilter = null;
-  if (state.benchFilter) setBenchPrimary(state.benchFilter);
+  // Only once the data is in: before then nothing has coverage, and a valid link
+  // would be cleared (and written out of the URL) before the fetch could confirm it.
+  if (state.benchmarks) {
+    if (state.benchFilter && !avail.some(function (x) { return x.b.id === state.benchFilter; })) state.benchFilter = null;
+    if (state.benchFilter) setBenchPrimary(state.benchFilter);
+  }
   if (!avail.length) { row.style.display = 'none'; return; }
   row.style.display = '';
 
@@ -3530,6 +3534,9 @@ async function loadBenchmarks() {
   } catch (e) { /* fall through */ }
   var sect = document.getElementById('pareto-section');
   if (sect && !state.benchmarks) sect.style.display = 'none';
+  // A benchmark filter from the URL cannot be honoured without the data, and
+  // would leave the table empty: drop it.
+  if (!state.benchmarks && state.benchFilter) { state.benchFilter = null; renderTable(); }
 }
 
 // Price line plus annual line for one tier. Annual follows the tier's STATED

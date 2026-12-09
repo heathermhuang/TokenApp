@@ -120,3 +120,49 @@ test('on mobile, Released and Context step aside and the meta line shows', () =>
   assert.match(html, /<th scope="col" data-sort="name"[^\n]*\n\s*<th scope="col" data-sort="createdAt"[^\n]*\n\s*<th scope="col" data-sort="contextWindow"/);
   assert.match(html, /<\/td>\n      <td class="released">[^\n]*\n      <td class="ctx num">/);
 });
+
+// Codex on #97: with SSR models but no SSR benchmarks, renderBenchChips ran before
+// the fetch, found no coverage anywhere, and cleared a valid `bench=` from the URL.
+const fnSrc = (name) => html.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`))[0];
+function benchEnv(state, fetchResult) {
+  const calls = { primary: [], table: 0 };
+  const els = { 'bench-filters': { style: {} }, 'bench-select': { innerHTML: '' }, 'pareto-section': { style: {} } };
+  const deps = {
+    document: { getElementById: (id) => els[id] },
+    availableBenchmarks: () => (state.benchmarks ? [{ b: { id: 'gpqa_diamond', label: 'GPQA', blurb: 'x' }, n: 139 }] : []),
+    setBenchPrimary: (id) => calls.primary.push(id),
+    escape: (x) => String(x),
+    indexBenchmarks: (d) => { state.benchmarks = d; },
+    renderTable: () => { calls.table++; }, renderPareto: () => {}, renderSuperlatives: () => {},
+    fetch: async () => { if (!fetchResult) throw new Error('offline'); return { json: async () => fetchResult }; },
+  };
+  const api = new Function('state', ...Object.keys(deps),
+    fnSrc('renderBenchChips') + '\nasync ' + fnSrc('loadBenchmarks') + '\nreturn { renderBenchChips, loadBenchmarks };',
+  )(state, ...Object.values(deps));
+  return { ...api, calls };
+}
+
+test('a bench filter from the URL survives until the benchmark data arrives, then is validated', async () => {
+  const s = { benchmarks: null, benchFilter: 'gpqa_diamond' };
+  const env = benchEnv(s, { models: [] });
+  env.renderBenchChips();                       // init, before the fetch
+  assert.equal(s.benchFilter, 'gpqa_diamond');
+  await env.loadBenchmarks();
+  assert.equal(s.benchFilter, 'gpqa_diamond');
+  assert.deepEqual(env.calls.primary, ['gpqa_diamond']);
+});
+
+test('once the data is in, a benchmark without coverage is dropped', async () => {
+  const s = { benchmarks: null, benchFilter: 'made_up' };
+  const env = benchEnv(s, { models: [] });
+  await env.loadBenchmarks();
+  assert.equal(s.benchFilter, null);
+});
+
+test('if the benchmark fetch fails, the filter is dropped rather than leaving an empty table', async () => {
+  const s = { benchmarks: null, benchFilter: 'gpqa_diamond' };
+  const env = benchEnv(s, null);
+  await env.loadBenchmarks();
+  assert.equal(s.benchFilter, null);
+  assert.equal(env.calls.table, 1, 'the table re-renders without the filter');
+});
