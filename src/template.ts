@@ -1719,6 +1719,15 @@ ${SITE_NAV_CSS}
       #video-section tbody tr:hover td.model-cell,
       #media-section tbody tr:hover td.model-cell { background: var(--surface); }
       .model-name, .model-provider { max-width: calc(46vw - 56px); }
+      /* Prices first (QA F7): Released and Context step aside so Input, Output and
+         Blended sit next to the model name. Context and the capability badges move
+         under the name on the mobile-meta line. */
+      #api-section thead th:nth-child(2), #api-section thead th:nth-child(3),
+      #api-section tbody td:nth-child(2), #api-section tbody td:nth-child(3) { display: none; }
+      #api-section .mobile-meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; padding-left: 32px; }
+      .ctx-tag { font-family: var(--mono); font-size: 11px; color: var(--text3); }
+      /* Names wrap rather than truncate: "Qwen4 35B A3B" and "Qwen4 35B A3…" were indistinguishable. */
+      #api-section .model-name { white-space: normal; overflow-wrap: anywhere; }
       table { min-width: 720px; table-layout: auto; }
       table th, table td { padding: 8px; }
       /* Sortable headers delegate their padding to the inner button, so the tighter
@@ -2674,6 +2683,9 @@ function renderBenchChips() {
   var host = document.getElementById('bench-select');
   if (!row || !host) return;
   var avail = availableBenchmarks();
+  // A benchmark from the URL that has no coverage would empty the table: drop it.
+  if (state.benchFilter && !avail.some(function (x) { return x.b.id === state.benchFilter; })) state.benchFilter = null;
+  if (state.benchFilter) setBenchPrimary(state.benchFilter);
   if (!avail.length) { row.style.display = 'none'; return; }
   row.style.display = '';
 
@@ -2688,17 +2700,90 @@ function renderBenchChips() {
   host.innerHTML = html;
 }
 
+// Search ignores hyphens, spaces and underscores, so "gpt6" finds "GPT-6".
+function searchKey(s) { return String(s || '').toLowerCase().replace(/[-_ ]+/g, ''); }
+function matchesSearch(q, fields) {
+  var k = searchKey(q);
+  if (!k) return true;
+  for (var i = 0; i < fields.length; i++) if (searchKey(fields[i]).includes(k)) return true;
+  return false;
+}
+
+// ── Table state in the URL ─────────────────────────────────────────────────────
+// Search, type, providers, benchmark and sort live in the query string so a view
+// like "cheapest vision models" can be shared or bookmarked (QA F9):
+//   /?q=claude&cat=vision&provider=anthropic,openai&bench=gpqa_diamond&sort=blended&dir=asc
+// Defaults are left out, other params are kept, and the hash stays the view's.
+var URL_SORTS = { name: 'name', released: 'createdAt', context: 'contextWindow', input: 'inputPer1M',
+  output: 'outputPer1M', blended: 'blendedPer1M', cached: 'cacheReadPer1M', quality: 'quality' };
+var URL_CATS = ['text', 'vision', 'audio', 'reasoning', 'free', 'batch', 'opensource', 'deprecated'];
+var URL_KEYS = ['q', 'cat', 'provider', 'bench', 'sort', 'dir'];
+var tableUrlReady = false;   // until the URL is read, a render must not overwrite it
+
+function parseTableQuery(search) {
+  var p = new URLSearchParams(search), out = {};
+  var q = (p.get('q') || '').slice(0, 100);
+  if (q.trim()) out.search = q;
+  if (URL_CATS.indexOf(p.get('cat')) !== -1) out.cat = p.get('cat');
+  var prov = (p.get('provider') || '').split(',').filter(function (x) { return /^[a-z0-9][a-z0-9._-]*$/.test(x); });
+  if (prov.length) out.providers = prov;
+  var bench = p.get('bench');
+  if (bench && /^[a-z0-9_]+$/.test(bench)) out.benchFilter = bench;
+  var sort = p.get('sort');
+  if (sort && Object.prototype.hasOwnProperty.call(URL_SORTS, sort)) {
+    out.sortKey = URL_SORTS[sort];
+    out.sortDir = p.get('dir') === 'desc' ? -1 : 1;
+  }
+  return out;
+}
+
+function tableQuery(search) {
+  var p = new URLSearchParams(search);
+  URL_KEYS.forEach(function (k) { p.delete(k); });
+  var q = state.search.trim();
+  if (q) p.set('q', q);
+  if (state.cat !== 'all') p.set('cat', state.cat);
+  if (state.providers.size) p.set('provider', Array.from(state.providers).sort().join(','));
+  if (state.benchFilter) p.set('bench', state.benchFilter);
+  if (state.sortKey !== 'createdAt' || state.sortDir !== -1) {
+    for (var k in URL_SORTS) if (URL_SORTS[k] === state.sortKey) p.set('sort', k);
+    p.set('dir', state.sortDir === 1 ? 'asc' : 'desc');
+  }
+  var s = p.toString().replace(/%2C/g, ',');
+  return s ? '?' + s : '';
+}
+
+function syncTableUrl() {
+  if (!tableUrlReady) return;
+  var next = location.pathname + tableQuery(location.search) + location.hash;
+  if (next !== location.pathname + location.search + location.hash) history.replaceState(null, '', next);
+}
+
+// Called once the catalogue is in state, before the first table render.
+function applyTableQuery() {
+  var u = parseTableQuery(location.search);
+  if (u.search) { state.search = u.search; document.getElementById('search').value = u.search; }
+  if (u.cat) {
+    state.cat = u.cat;
+    document.querySelectorAll('[data-cat]').forEach(function (t) { t.classList.toggle('active', t.dataset.cat === u.cat); });
+  }
+  if (u.providers) {
+    // A provider the catalogue does not carry would empty the table with no pill to clear it.
+    var known = new Set(state.models.map(function (m) { return m.providerId; }));
+    state.providers = new Set(u.providers.filter(function (x) { return known.has(x); }));
+  }
+  if (u.benchFilter) state.benchFilter = u.benchFilter;   // validated in renderBenchChips
+  if (u.sortKey) { state.sortKey = u.sortKey; state.sortDir = u.sortDir; paintSortHeaders(); }
+  tableUrlReady = true;
+}
+
 // ── Filter & Sort ─────────────────────────────────────────────────────────────
 function filterModels() {
   let list = state.models;
   const q = state.search.toLowerCase().trim();
 
   if (q) {
-    list = list.filter(m =>
-      m.name.toLowerCase().includes(q) ||
-      m.provider.toLowerCase().includes(q) ||
-      m.id.toLowerCase().includes(q)
-    );
+    list = list.filter(m => matchesSearch(q, [m.name, m.provider, m.id]));
   }
 
   if (state.cat !== 'all') {
@@ -2755,6 +2840,7 @@ function filterSubs() {
 
 // ── Render Table ──────────────────────────────────────────────────────────────
 function renderTable() {
+  syncTableUrl();
   const tbody = document.getElementById('models-tbody');
   const list = filterModels();
   document.getElementById('filtered-count').textContent = list.length.toLocaleString();
@@ -3971,23 +4057,29 @@ function bindSortHeaders() {
         state.sortKey = key;
         state.sortDir = 1;
       }
-      document.querySelectorAll('#api-section thead th').forEach(t => {
-        t.classList.remove('sorted');
-        // Only sortable columns carry aria-sort at all — putting "none" on a plain
-        // header would announce it as sortable when it is not.
-        if (t.hasAttribute('data-sort')) t.setAttribute('aria-sort', 'none');
-        const icon = t.querySelector('.sort-icon');
-        if (icon) icon.textContent = '↕';
-      });
-      th.classList.add('sorted');
-      // The arrow is aria-hidden, so aria-sort is the ONLY thing that tells a screen
-      // reader which column is sorted and which way. Keep it in step with the icon.
-      th.setAttribute('aria-sort', state.sortDir === 1 ? 'ascending' : 'descending');
-      const icon = th.querySelector('.sort-icon');
-      if (icon) icon.textContent = state.sortDir === 1 ? '↑' : '↓';
+      paintSortHeaders();
       renderTable();
     });
   });
+}
+
+function paintSortHeaders() {
+  document.querySelectorAll('#api-section thead th').forEach(t => {
+    t.classList.remove('sorted');
+    // Only sortable columns carry aria-sort at all — putting "none" on a plain
+    // header would announce it as sortable when it is not.
+    if (t.hasAttribute('data-sort')) t.setAttribute('aria-sort', 'none');
+    const icon = t.querySelector('.sort-icon');
+    if (icon) icon.textContent = '↕';
+  });
+  const th = document.querySelector('#api-section thead th[data-sort="' + state.sortKey + '"]');
+  if (!th) return;
+  th.classList.add('sorted');
+  // The arrow is aria-hidden, so aria-sort is the ONLY thing that tells a screen
+  // reader which column is sorted and which way. Keep it in step with the icon.
+  th.setAttribute('aria-sort', state.sortDir === 1 ? 'ascending' : 'descending');
+  const icon = th.querySelector('.sort-icon');
+  if (icon) icon.textContent = state.sortDir === 1 ? '↑' : '↓';
 }
 
 // ── Video models ───────────────────────────────────────────────────────────────
@@ -4058,7 +4150,7 @@ function renderVideoTable() {
   if (!tbody) return;
   var q = state.search.trim().toLowerCase();
   var list = state.videos.filter(function (v) {
-    return !q || v.name.toLowerCase().includes(q) || v.provider.toLowerCase().includes(q) || v.id.toLowerCase().includes(q);
+    return matchesSearch(q, [v.name, v.provider, v.id]);
   });
   var key = state.vSortKey, dir = state.vSortDir;
   list.sort(function (a, b) {
@@ -4207,7 +4299,7 @@ function renderMediaTable() {
 
   var q = state.search.trim().toLowerCase();
   var list = mediaRows(viewKey).filter(function (m) {
-    return !q || m.name.toLowerCase().includes(q) || m.provider.toLowerCase().includes(q) || m.id.toLowerCase().includes(q);
+    return matchesSearch(q, [m.name, m.provider, m.id]);
   });
   var key = state.mSortKey, dir = state.mSortDir;
   list.sort(function (a, b) {
@@ -4443,6 +4535,7 @@ async function init() {
     state.rankings = initialRankings;
     if (initialRankings) state.rankingsByPeriod.day = initialRankings;
     if (initialBenchmarks) indexBenchmarks(initialBenchmarks); else attachDerived();
+    applyTableQuery();
     updateStats();
     renderProviderFilters();
     renderBenchChips();   // SSR-embedded benchmarks skip loadBenchmarks() entirely
@@ -4476,6 +4569,7 @@ async function init() {
         }
       } catch(e) {}
       attachDerived();
+      applyTableQuery();
       updateStats();
       renderProviderFilters();
       renderTable();

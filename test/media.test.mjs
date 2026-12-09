@@ -329,6 +329,7 @@ function shippedMediaTable(media) {
   const helpers = {
     escape: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     fmtCtx: (n) => `${n}`, fmtDate: () => 'date', providerLogoImg: () => '', providerLabel: (_, name) => name,
+    matchesSearch: () => true,   // state.search is '' here; the real one is tested in mobile-and-url-state
   };
   const render = new Function('document', 'state', ...Object.keys(helpers), `${src}\nreturn renderMediaTable;`)(document, state, ...Object.values(helpers));
   return (type, kind) => {
