@@ -139,20 +139,12 @@ export function normalizeModel(raw: OpenRouterModel): NormalizedModel {
   const isAudio = modality.input.includes('audio') || modality.output.includes('audio');
   const isVideo = modality.input.includes('video') || modality.output.includes('video');
 
-  // Heuristics for reasoning/chain-of-thought models
+  // Reasoning = the model thinks by DEFAULT, per OpenRouter's own `reasoning` object:
+  // mandatory, or on unless the caller turns it off. Opt-in hybrids (Claude Opus 4.8,
+  // DeepSeek V3.2) are not flagged, and no object means no flag. This replaces a name
+  // match ("think", "r1", " o3") that caught 12 of 474 models and none of GPT-6.
+  const isReasoning = Boolean(raw.reasoning?.mandatory || raw.reasoning?.default_enabled);
   const nameLC = raw.name.toLowerCase();
-  const isReasoning =
-    nameLC.includes('reason') ||
-    nameLC.includes(' o1') ||
-    nameLC.includes(' o3') ||
-    nameLC.includes(' o4') ||
-    nameLC.includes('think') ||
-    nameLC.includes('r1') ||
-    nameLC.includes('r2') ||
-    slug.includes('o1') ||
-    slug.includes('o3') ||
-    slug.includes('r1') ||
-    nameLC.includes('qwq');
 
   // Open weights = OpenRouter published a Hugging Face repo for this model.
   //

@@ -150,6 +150,8 @@ export interface OpenRouterModel {
   };
   hugging_face_id?: string | null;
   canonical_slug?: string | null;
+  // Absent when the model cannot reason. default_enabled may be null when mandatory.
+  reasoning?: { mandatory?: boolean | null; default_enabled?: boolean | null } | null;
 }
 
 export interface OpenRouterResponse {
