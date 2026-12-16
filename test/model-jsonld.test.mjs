@@ -251,7 +251,7 @@ test('a retired model is not advertised as in stock', () => {
 
 // ── Degenerate prices ────────────────────────────────────────────────────────
 
-test('omits offers entirely when there is no price at all', () => {
+test('publishes no Product node when there is no price at all', () => {
   const free = { ...MODEL, inputPer1M: null, outputPer1M: null };
   const html = getModelHtml({
     model: free, all: [free], benchmarks: null, subscriptions: [], endpoints: null,
@@ -260,7 +260,10 @@ test('omits offers entirely when there is no price at all', () => {
     /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g,
   )].map((mm) => JSON.parse(mm[1].replace(/\\u003c/g, '<')))
     .find((b) => b['@type'] === 'Product');
-  assert.ok(!('offers' in prod), 'a blank offer is worse than none');
+  // A Product with neither offers, review nor aggregateRating is a CRITICAL Product
+  // snippets error ("Either offers, review, or aggregateRating should be specified",
+  // Search Console 2026-12). We hold no ratings or reviews, so no price = no Product.
+  assert.equal(prod, undefined, 'an offer-less Product is invalid markup');
 });
 
 test("a router's negative sentinel price publishes no offer", () => {
@@ -277,7 +280,7 @@ test("a router's negative sentinel price publishes no offer", () => {
     /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g,
   )].map((mm) => JSON.parse(mm[1].replace(/\\u003c/g, '<')))
     .find((b) => b['@type'] === 'Product');
-  assert.ok(!('offers' in prod), 'an unknowable price is not a price');
+  assert.equal(prod, undefined, 'an unknowable price is not a price, and no price is no Product');
 });
 
 test('trims the per-1M float noise out of the markup', () => {

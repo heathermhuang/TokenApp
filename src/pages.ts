@@ -362,7 +362,7 @@ function offersJsonLd(
     const p = priceStr(m.inputPer1M);
     return { ...base, lowPrice: p, highPrice: p, offerCount: 1 };
   }
-  return null;   // no price anywhere: omit `offers` rather than publish a blank one
+  return null;   // no price anywhere: the caller then omits the whole Product node
 }
 
 /**
@@ -630,7 +630,11 @@ export function getModelHtml(params: {
       (myScore !== null ? ` Scores ${(myScore * 100).toFixed(1)}% on GPQA Diamond.` : ''),
     canonical: url,
     section: 'api',
-    jsonLd: [faqJsonLd(faqs), JSON.stringify({
+    // No price, no Product: Google requires one of offers / review / aggregateRating,
+    // we hold no ratings or reviews (and will not invent them), so an offer-less
+    // Product is a CRITICAL Product snippets error (Search Console, 2026-12) that
+    // turned the 7 router pages and the non-token-priced ones into flagged items.
+    jsonLd: [faqJsonLd(faqs), ...(offers ? [JSON.stringify({
       '@context': 'https://schema.org',
       '@type': 'Product',
       name: disp,
@@ -646,8 +650,8 @@ export function getModelHtml(params: {
       // when unmapped), and robots.txt allows all, so this URL is always crawlable.
       image: `https://token.app/logo/${encodeURIComponent(canonicalLogoSlug(m.providerId))}.svg?v=${LOGO_ASSET_VERSION}`,
       url,
-      ...(offers ? { offers } : {}),
-    })],
+      offers,
+    })] : [])],
     body,
   });
 }
