@@ -297,6 +297,34 @@ const MODEL_MAP: Record<string, string> = {
   'Qwen3.5-9B': 'qwen/qwen3.5-9b',
   'Qwen3.8 Max (0902)': 'qwen/qwen3.8-max-0902',
   'Qwen4-Max': 'qwen/qwen4-max',
+
+  // ── 2026-12-31 data pass (unmapped 99). Same three checks as the block above;
+  //    dates agree to the day unless a gap is noted.
+  'Claude Opus 5.6': 'anthropic/claude-opus-5.6',
+  'Claude Sonnet 5.6': 'anthropic/claude-sonnet-5.6',
+  'GPT-6.2 Sol': 'openai/gpt-6.2-sol',       // base, not -sol-pro
+  'GPT-6.3 Astra': 'openai/gpt-6.3-astra',
+  'Gemini Helium': 'google/gemini-helium',   // not ~google/gemini-helium-latest, a moving alias
+  'Amazon Ergo': 'amazon/ergo-1.0',          // Epoch id is the bare `Ergo`; one Ergo on each side
+  // 9 days (Epoch 11-23, our 12-02 listing), the widest Z.ai lag so far (5.3: 4,
+  // 5.3-Flash: 6). One GLM-5.4 on each side; re-judge if a second appears.
+  'GLM-5.4': 'z-ai/glm-5.4',
+  'Inkling 2 Mini': 'thinkingmachines/inkling-2-mini',   // 1 day
+  'Kimi K3.2 Flash': 'moonshotai/kimi-k3.2-flash',       // 3 days
+  // Epoch says "Preview" and OpenRouter's name does not, but the catalogue entries
+  // ARE the previews: their Hugging Face ids end in `-Preview`, and no GA entry exists.
+  'Mistral 5 Flash Preview': 'mistralai/mistral-5-flash',
+  'Mistral 5 Nano Preview': 'mistralai/mistral-5-nano',
+  'Muse Ember 1.1': 'meta/muse-ember-1.1',
+  // Not 'Muse Glimmer 1.5 INT4' (the GGUF quantization, bucket 2 below), and not
+  // meta/muse-glimmer-30b, the August model.
+  'Muse Glimmer 1.5': 'meta/muse-glimmer-1.5',
+  'Qwen 3.8 27B': 'qwen/qwen3.8-27b',
+  'Qwen4-35B-A3B': 'qwen/qwen4-35b-a3b',
+  // Epoch's only version is `hy4-fp8-modal`: the released weights, self-hosted on
+  // Modal at FP8. Epoch files it under the model's own name and the dates match
+  // (11-04), so it maps on the Kimi K3.1 Pro precedent. Not hy4-flash or hy4.1-flash.
+  'Tencent Hy4': 'tencent/hy4',
 };
 
 /**
@@ -332,6 +360,16 @@ const MODEL_MAP: Record<string, string> = {
  *                            ("DeepSeek V3"), but `deepseek-chat` is a MOVING alias that now
  *                            serves V3.2 (see VERSION_PIN). Bucket 3, not a match
  *       'AI Co-Mathematician' — a DeepMind research system, not a catalogue model
+ *
+ *     Added 2026-12-31:
+ *       'Flint'           vs recursive/flint-v1.1:free — Epoch's is the 10-21 release
+ *                            (plus its INT4 GGUF); ours is 1.1, listed 12-02
+ *       'Gemma 4 31B IT QAT' vs google/gemma-4-31b-it — the QAT w4a16 quantization
+ *                            (06-05), a separate artifact with its own Epoch name
+ *       'Muse Glimmer 1.5 INT4' vs meta/muse-glimmer-1.5 — the GGUF quantization;
+ *                            the full-precision model has its own Epoch name, mapped above
+ *     Bucket 1 on the same pass (no catalogue entry): Doubao Seed 1.6 / 1.8 /
+ *     2.0 Pro / 2.1 Pro / Evolving, Qwen3-1.7B, Qwen3-4B, Qwen3.5-4B.
  *
  *     'GPT-5.5 Instant' (Epoch 2026-05-05, base `gpt-5.5-instant`) belongs here too,
  *     and is the sharpest case: there is no openai/gpt-5.5-instant in the catalogue,
@@ -435,6 +473,12 @@ const VERSION_PIN: Record<string, string> = {
   // 01-25). The only thing lost is MATH level 5, which the site does not show.
   'Mistral Small 3': 'mistral-small-3-2501',
   'Mistral Small 3.1': 'mistral-small-3.1-2503',
+  // One set of weights run twice: `gemma-4-31b-it_minimal` (2026-08, GPQA and OTIS
+  // at minimal effort) and `gemma-4-31B-it-self-hosted` (2026-12, the full suite).
+  // The self-hosted id is the catalogue's own Hugging Face id, google/gemma-4-31B-it,
+  // and it scores higher on both shared benchmarks, so pinning it drops nothing
+  // that an effort merge would have kept.
+  'Gemma 4 31B IT': 'gemma-4-31B-it-self-hosted',
 };
 
 // ── CSV parsing ───────────────────────────────────────────────────────────────
